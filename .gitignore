@@ -1,0 +1,38 @@
+# Editor and OS files
+.idea/
+.vscode/
+.DS_Store
+Thumbs.db
+
+# Local environment and secrets
+.env
+.env.*
+!.env.example
+/.env.docker*
+
+# Build output and local runtime
+*.exe
+*.test
+*.out
+*.log
+coverage.html
+coverage.out
+/backend/bin/
+/backend/.run/
+
+# Learning material, experiments, and tests
+/docs/
+*.md
+!/README.md
+*_test.go
+/backend/experiments/
+
+# Docker files (kept local, excluded from Git)
+compose.yaml
+compose.yml
+compose.*.yaml
+compose.*.yml
+docker-compose*.yaml
+docker-compose*.yml
+**/Dockerfile*
+**/.dockerignore
