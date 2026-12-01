@@ -21,18 +21,18 @@ const (
 
 var ErrInvalidFile = errors.New("invalid image file")
 
-type VideoService struct {
-	repo       *VideoRepo
+type ImageService struct {
+	repo       *ImageRepo
 	uploadRoot string
 	copyFile   func(io.Writer, io.Reader) (int64, error)
 	removeFile func(string) error
 }
 
-func NewVideoService(repo *VideoRepo) *VideoService {
-	return &VideoService{repo: repo, uploadRoot: UploadRoot, copyFile: io.Copy, removeFile: os.Remove}
+func NewImageService(repo *ImageRepo) *ImageService {
+	return &ImageService{repo: repo, uploadRoot: UploadRoot, copyFile: io.Copy, removeFile: os.Remove}
 }
 
-func (s *VideoService) Upload(ctx context.Context, uploaderID int, header *multipart.FileHeader) (*Image, error) {
+func (s *ImageService) Upload(ctx context.Context, uploaderID int, header *multipart.FileHeader) (*Image, error) {
 	if uploaderID <= 0 {
 		return nil, errors.New("invalid uploader ID")
 	}
@@ -65,7 +65,7 @@ func validateFile(header *multipart.FileHeader) error {
 	}
 }
 
-func (s *VideoService) saveFile(uploaderID int, header *multipart.FileHeader) (string, string, error) {
+func (s *ImageService) saveFile(uploaderID int, header *multipart.FileHeader) (string, string, error) {
 	source, err := header.Open()
 	if err != nil {
 		return "", "", fmt.Errorf("open uploaded image: %w", err)
@@ -105,7 +105,7 @@ func (s *VideoService) saveFile(uploaderID int, header *multipart.FileHeader) (s
 	return filePath, imageURL, nil
 }
 
-func (s *VideoService) removeSavedFile(uploaderID int, filePath string) {
+func (s *ImageService) removeSavedFile(uploaderID int, filePath string) {
 	remove := s.removeFile
 	if remove == nil {
 		remove = os.Remove

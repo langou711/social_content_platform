@@ -7,15 +7,15 @@ import (
 	"gorm.io/gorm"
 )
 
-type VideoRepo struct {
+type ImageRepo struct {
 	db *gorm.DB
 }
 
-func NewVideoRepo(db *gorm.DB) *VideoRepo {
-	return &VideoRepo{db: db}
+func NewImageRepo(db *gorm.DB) *ImageRepo {
+	return &ImageRepo{db: db}
 }
 
-func (r *VideoRepo) Create(ctx context.Context, record *Image) error {
+func (r *ImageRepo) Create(ctx context.Context, record *Image) error {
 	if err := r.db.WithContext(ctx).Create(record).Error; err != nil {
 		return err
 	}

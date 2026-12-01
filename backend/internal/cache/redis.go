@@ -9,6 +9,11 @@ import (
 	"github.com/redis/go-redis/v9"
 )
 
+const unlockIfOwnerScript = `if redis.call("GET", KEYS[1]) == ARGV[1] then
+  return redis.call("DEL", KEYS[1])
+end
+return 0`
+
 type Client struct {
 	rdb       *redis.Client
 	keyPrefix string
@@ -32,11 +37,60 @@ func (c *Client) Key(format string, args ...interface{}) string {
 	return prefix + fmt.Sprintf(format, args...)
 }
 
+// IncrementLoginAttempts 按 IP 递增登录次数。自增和设置首次过期在同一事务执行。
+func (c *Client) IncrementLoginAttempts(ctx context.Context, ip string) (int64, error) {
+	if c == nil || c.rdb == nil {
+		return 0, errors.New("redis client not initialized")
+	}
+	key := c.Key("ratelimit:login:%s", ip)
+	var count *redis.IntCmd
+	var expiry *redis.BoolCmd
+	_, err := c.rdb.TxPipelined(ctx, func(pipe redis.Pipeliner) error {
+		count = pipe.Incr(ctx, key)
+		expiry = pipe.ExpireNX(ctx, key, time.Minute)
+		return nil
+	})
+	if err != nil {
+		return 0, err
+	}
+	// 已有 TTL 时 EXPIRE NX 返回 false，仍可使用 INCR 的结果。
+	if err := expiry.Err(); err != nil {
+		return 0, err
+	}
+	return count.Result()
+}
+
 func (c *Client) SetBytes(ctx context.Context, key string, value []byte, ttl time.Duration) error {
 	if c == nil || c.rdb == nil {
 		return errors.New("redis client not initialized")
 	}
 	return c.rdb.Set(ctx, key, value, ttl).Err()
+}
+
+// TryLock uses Redis SET NX with an expiry so only one caller owns a rebuild lock.
+func (c *Client) TryLock(ctx context.Context, key, token string, ttl time.Duration) (bool, error) {
+	if c == nil || c.rdb == nil {
+		return false, errors.New("redis client not initialized")
+	}
+	if key == "" || token == "" || ttl <= 0 {
+		return false, errors.New("lock key, token and positive TTL are required")
+	}
+	return c.rdb.SetNX(ctx, key, token, ttl).Result()
+}
+
+// ReleaseLock deletes a lock only if it still contains this caller's token.
+func (c *Client) ReleaseLock(ctx context.Context, key, token string) (bool, error) {
+	if c == nil || c.rdb == nil {
+		return false, errors.New("redis client not initialized")
+	}
+	if key == "" || token == "" {
+		return false, errors.New("lock key and token are required")
+	}
+	result, err := c.rdb.Eval(ctx, unlockIfOwnerScript, []string{key}, token).Int64()
+	if err != nil {
+		return false, err
+	}
+	return result == 1, nil
 }
 
 // ReplaceSession 替换当前会话，并删除上一条刷新令牌的反查索引。

@@ -8,15 +8,15 @@ import (
 	"github.com/gin-gonic/gin"
 )
 
-type VideoHandler struct {
-	service *VideoService
+type ImageHandler struct {
+	service *ImageService
 }
 
-func NewVideoHandler(service *VideoService) *VideoHandler {
-	return &VideoHandler{service: service}
+func NewImageHandler(service *ImageService) *ImageHandler {
+	return &ImageHandler{service: service}
 }
 
-func (h *VideoHandler) Upload(c *gin.Context) {
+func (h *ImageHandler) Upload(c *gin.Context) {
 	value, exists := c.Get("userID")
 	uploaderID, ok := value.(int)
 	if !exists || !ok || uploaderID <= 0 {

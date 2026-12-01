@@ -4,12 +4,16 @@ import (
 	rediscache "backend/internal/cache"
 	"backend/internal/db"
 	apphttp "backend/internal/http"
+	"backend/internal/notification"
+	"backend/internal/timeline"
 	"context"
 	"fmt"
 	"log"
 	"os"
+	"sync"
 	"time"
 
+	amqp "github.com/rabbitmq/amqp091-go"
 	"github.com/redis/go-redis/v9"
 )
 
@@ -30,6 +34,13 @@ func run() error {
 	redisAddr := os.Getenv("REDIS_ADDR")
 	if redisAddr == "" {
 		return fmt.Errorf("REDIS_ADDR 未设置")
+	}
+	rabbitURL := os.Getenv("RABBITMQ_URL")
+	if rabbitURL == "" {
+		return fmt.Errorf("RABBITMQ_URL 未设置")
+	}
+	if _, err := amqp.ParseURI(rabbitURL); err != nil {
+		return fmt.Errorf("RABBITMQ_URL 格式无效")
 	}
 	database, err := db.NewDB(dsn)
 	if err != nil {
@@ -70,6 +81,24 @@ func run() error {
 	}
 
 	router := apphttp.SetRoutes(database, cache)
+	workerCtx, stopWorker := context.WithCancel(context.Background())
+	var workers sync.WaitGroup
+	workers.Go(func() {
+		timeline.Run(workerCtx, rabbitURL, database, cache)
+	})
+	workers.Go(func() {
+		notification.Run(workerCtx, rabbitURL, database)
+	})
+	workers.Go(func() {
+		notification.RunLike(workerCtx, rabbitURL, database)
+	})
+	workers.Go(func() {
+		db.RunNoteCleanup(workerCtx, database)
+	})
+	defer func() {
+		stopWorker()
+		workers.Wait()
+	}()
 	log.Println("HTTP服务监听 :8080")
 	if err := router.Run(":8080"); err != nil {
 		return fmt.Errorf("HTTP服务启动失败: %w", err)
